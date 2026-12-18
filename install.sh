@@ -2,7 +2,7 @@
 # KukerNet installer for a fresh Linux server (Ubuntu/Debian recommended).
 #
 #   Install:  curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash
-#   Uninstall: curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash -s uninstall
+#   Uninstall: curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash -s uninstall [--yes]
 #   Update:   curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash -s update [vX.Y.Z]
 #
 # The public copy lives in ranupaners-arch/kukernet-install; keep it in sync with this file.
@@ -224,8 +224,13 @@ uninstall() {
 	printf '\n\033[1;31mThis deletes KukerNet, every app deployed with it, its database, all unused Docker volumes and %s.\033[0m\n' "$BASE_PATH"
 	printf 'Docker itself stays installed. Type "hapus" to continue: '
 	local answer=""
-	read -r answer </dev/tty || true
-	[ "$answer" = "hapus" ] || { echo "Cancelled."; exit 1; }
+	if [ "${1:-}" = "--yes" ]; then
+		answer="hapus"
+		echo "--yes given"
+	else
+		read -r answer </dev/tty || true
+	fi
+	[ "$answer" = "hapus" ] || { echo "Cancelled. To skip this question run: ... | bash -s uninstall --yes"; exit 1; }
 
 	step "Removing services and containers"
 	docker service ls -q 2>/dev/null | xargs -r docker service rm >>"$LOG_FILE" 2>&1 || true
@@ -249,6 +254,6 @@ uninstall() {
 case "${1:-install}" in
 install) install ;;
 update) update "${2:-latest}" ;;
-uninstall) uninstall ;;
+uninstall) uninstall "${2:-}" ;;
 *) echo "Usage: install.sh [install|update [version]|uninstall]" >&2; exit 1 ;;
 esac
