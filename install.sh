@@ -2,6 +2,7 @@
 # KukerNet installer for a fresh Linux server (Ubuntu/Debian recommended).
 #
 #   Install:  curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash
+#   Uninstall: curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash -s uninstall
 #   Update:   curl -fsSL https://raw.githubusercontent.com/ranupaners-arch/kukernet-install/main/install.sh | sudo bash -s update [vX.Y.Z]
 #
 # The public copy lives in ranupaners-arch/kukernet-install; keep it in sync with this file.
@@ -217,8 +218,37 @@ update() {
 	printf '\n\033[1;32m✓ KukerNet updated to %s.\033[0m\n\n' "$version"
 }
 
+uninstall() {
+	require_root
+	TOTAL_STEPS=3
+	printf '\n\033[1;31mThis deletes KukerNet, every app deployed with it, its database, all unused Docker volumes and %s.\033[0m\n' "$BASE_PATH"
+	printf 'Docker itself stays installed. Type "hapus" to continue: '
+	local answer=""
+	read -r answer </dev/tty || true
+	[ "$answer" = "hapus" ] || { echo "Cancelled."; exit 1; }
+
+	step "Removing services and containers"
+	docker service ls -q 2>/dev/null | xargs -r docker service rm >>"$LOG_FILE" 2>&1 || true
+	docker rm -f kukernet-traefik >>"$LOG_FILE" 2>&1 || true
+	# Swarm tasks take a moment to stop before their networks and volumes can go.
+	sleep 10
+	docker ps -aq --filter "label=com.docker.swarm.service.name" | xargs -r docker rm -f >>"$LOG_FILE" 2>&1 || true
+	docker ps -aq --filter "label=com.docker.compose.project" | xargs -r docker rm -f >>"$LOG_FILE" 2>&1 || true
+
+	step "Removing secrets, networks and volumes"
+	docker secret ls -q 2>/dev/null | xargs -r docker secret rm >>"$LOG_FILE" 2>&1 || true
+	docker swarm leave --force >>"$LOG_FILE" 2>&1 || true
+	docker network prune -f >>"$LOG_FILE" 2>&1 || true
+	docker volume prune -af >>"$LOG_FILE" 2>&1 || true
+
+	step "Removing files"
+	rm -rf "$BASE_PATH"
+	printf '\n\033[1;32m✓ KukerNet removed.\033[0m\n\n'
+}
+
 case "${1:-install}" in
 install) install ;;
 update) update "${2:-latest}" ;;
-*) echo "Usage: install.sh [install|update [version]]" >&2; exit 1 ;;
+uninstall) uninstall ;;
+*) echo "Usage: install.sh [install|update [version]|uninstall]" >&2; exit 1 ;;
 esac
